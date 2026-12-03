@@ -12,7 +12,7 @@ APPS = [
 failed = []
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    for url in APPS:
+    def check(url):
         page = browser.new_page()
         try:
             page.goto(url, timeout=90_000)
@@ -28,11 +28,18 @@ with sync_playwright() as p:
             frame = page.frame_locator("iframe[title='streamlitApp']")
             frame.locator(".k-name, h1").first.wait_for(state="attached", timeout=120_000)
             print(f"{url}: OK, title: {frame.locator('.k-name, h1').first.inner_text()[:60]}")
+            return True
         except Exception as e:
-            failed.append(url)
-            print(f"{url}: FAILED: {e}".splitlines()[0])
+            print(f"{url}: not ready: {e}".splitlines()[0])
+            return False
         finally:
             page.close()
+
+    for url in APPS:
+        # one slow start is normal on Streamlit's free hosting: try a second time before calling it a failure
+        if not check(url) and not check(url):
+            failed.append(url)
+            print(f"{url}: FAILED twice")
     browser.close()
 
 sys.exit(1 if failed else 0)
